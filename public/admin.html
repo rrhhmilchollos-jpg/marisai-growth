@@ -36,6 +36,17 @@
     <button data-status="rechazado">Rechazados</button>
   </div>
 
+  <div class="card" style="margin-bottom: 2rem;">
+    <h3>Disparar Agentes Manualmente</h3>
+    <div class="actions">
+      <button class="secondary" onclick="runAgent('content-agent')">SEO Agent</button>
+      <button class="secondary" onclick="runAgent('sem-agent')">SEM Agent</button>
+      <button class="secondary" onclick="runAgent('social-agent')">Social Agent</button>
+      <button class="secondary" onclick="runAgent('outreach-agent')">Outreach Agent</button>
+      <button class="secondary" onclick="runAgent('competitor-agent')">Competitor Agent</button>
+    </div>
+  </div>
+
   <div id="list"></div>
 
 <script>
@@ -119,6 +130,29 @@ async function reject(id) {
 async function markPublished(id) {
   await fetch(`/api/content/${id}/mark-published`, { method: "POST" });
   load(currentStatus);
+}
+
+async function runAgent(agent) {
+  if (!confirm(`¿Ejecutar ${agent} ahora?`)) return;
+  const btn = event.target;
+  const originalText = btn.textContent;
+  btn.textContent = "Ejecutando...";
+  btn.disabled = true;
+  try {
+    const res = await fetch(`/api/tasks/run/${agent}`, { method: "POST" });
+    const data = await res.json();
+    if (data.ok) {
+      alert("Agente completado con éxito");
+      load("borrador");
+    } else {
+      alert("Error: " + data.error);
+    }
+  } catch (err) {
+    alert("Error de conexión");
+  } finally {
+    btn.textContent = originalText;
+    btn.disabled = false;
+  }
 }
 
 document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => load(b.dataset.status)));

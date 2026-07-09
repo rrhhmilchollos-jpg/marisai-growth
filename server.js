@@ -11,6 +11,10 @@ import contentRouter from "./routes/content.js";
 import tasksRouter from "./routes/tasks.js";
 import { runContentAgent } from "./services/agents/seoGeoContentAgent.js";
 import { runCompetitorAgent } from "./services/agents/competitorAgent.js";
+import { runSemAgent } from "./services/agents/semAgent.js";
+import { runSocialAgent } from "./services/agents/socialAgent.js";
+import { runOutreachAgent } from "./services/agents/outreachAgent.js";
+import GrowthContent from "./models/GrowthContent.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -66,15 +70,33 @@ connectDB()
       }
     });
 
-    // Content Agent: todos los días a las 07:00, genera UNA pieza (limitado
-    // a propósito — mejor pocas piezas bien revisadas que muchas sin control).
+    // Content Agent: todos los días a las 07:00
     cron.schedule("0 7 * * *", async () => {
       console.log("[cron] Ejecutando seoGeoContentAgent...");
+      try { await runContentAgent(); } catch (err) { console.error("[cron] seoGeoContentAgent falló:", err.message); }
+    });
+
+    // SEM Agent: Lunes, Miércoles y Viernes a las 08:00
+    cron.schedule("0 8 * * 1,3,5", async () => {
+      console.log("[cron] Ejecutando semAgent...");
+      try { await runSemAgent(); } catch (err) { console.error("[cron] semAgent falló:", err.message); }
+    });
+
+    // Social Agent: Todos los días a las 10:00 (basado en lo aprobado)
+    cron.schedule("0 10 * * *", async () => {
+      console.log("[cron] Ejecutando socialAgent...");
       try {
-        await runContentAgent();
+        const lastApproved = await GrowthContent.findOne({ status: "aprobado" }).sort({ createdAt: -1 });
+        if (lastApproved) await runSocialAgent(lastApproved);
       } catch (err) {
-        console.error("[cron] seoGeoContentAgent falló:", err.message);
+        console.error("[cron] socialAgent falló:", err.message);
       }
+    });
+
+    // Outreach Agent: Martes y Jueves a las 09:00
+    cron.schedule("0 9 * * 2,4", async () => {
+      console.log("[cron] Ejecutando outreachAgent...");
+      try { await runOutreachAgent(); } catch (err) { console.error("[cron] outreachAgent falló:", err.message); }
     });
   })
   .catch((err) => {
