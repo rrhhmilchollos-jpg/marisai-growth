@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Marisai Growth — Panel de aprobación</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: system-ui, sans-serif; background: #0B0E14; color: #E8E6E1; margin: 0; padding: 2rem; }
+  h1 { font-size: 1.4rem; margin-bottom: .25rem; }
+  p.sub { color: #8A8F9C; margin-top: 0; }
+  .tabs { display: flex; gap: .5rem; margin: 1rem 0; }
+  .tabs button { background: #13171F; border: 1px solid #1E232D; color: #8A8F9C; padding: .5rem 1rem; border-radius: 8px; cursor: pointer; }
+  .tabs button.active { background: #1E232D; color: white; }
+  .card { background: #13171F; border: 1px solid #1E232D; border-radius: 12px; padding: 1.25rem; margin-bottom: 1rem; }
+  .card h3 { margin: 0 0 .25rem 0; }
+  .meta { color: #5B6170; font-size: .8rem; margin-bottom: .75rem; }
+  .warn { background: #FFC56D1A; border: 1px solid #FFC56D33; color: #FFC56D; padding: .5rem .75rem; border-radius: 8px; font-size: .85rem; margin-bottom: .75rem; }
+  textarea { width: 100%; min-height: 260px; background: #0B0E14; border: 1px solid #1E232D; color: white; border-radius: 8px; padding: .75rem; font-family: ui-monospace, monospace; font-size: .85rem; box-sizing: border-box; }
+  .actions { display: flex; gap: .5rem; margin-top: .75rem; }
+  button.primary { background: #FF4D6D; color: #0B0E14; border: none; padding: .6rem 1.1rem; border-radius: 8px; font-weight: 600; cursor: pointer; }
+  button.secondary { background: #0B0E14; color: #8A8F9C; border: 1px solid #1E232D; padding: .6rem 1.1rem; border-radius: 8px; cursor: pointer; }
+  a.pr-link { color: #7DA8FF; }
+  .empty { color: #5B6170; padding: 2rem; text-align: center; }
+</style>
+</head>
+<body>
+  <h1>Marisai Growth — Panel de aprobación</h1>
+  <p class="sub">Nada se publica sin que le des a "Aprobar" aquí.</p>
+
+  <div class="tabs">
+    <button data-status="borrador" class="active">Borradores</button>
+    <button data-status="aprobado">Aprobados</button>
+    <button data-status="publicado">Publicados</button>
+    <button data-status="rechazado">Rechazados</button>
+  </div>
+
+  <div id="list"></div>
+
+<script>
+let currentStatus = "borrador";
+
+async function load(status) {
+  currentStatus = status;
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("active", b.dataset.status === status));
+  const res = await fetch(`/api/content?status=${status}`);
+  const items = await res.json();
+  const list = document.getElementById("list");
+  if (items.length === 0) {
+    list.innerHTML = '<div class="empty">No hay nada aquí todavía.</div>';
+    return;
+  }
+  list.innerHTML = items.map(item => `
+    <div class="card" data-id="${item._id}">
+      <h3>${item.title}</h3>
+      <div class="meta">${item.topic} · ${item.type} · ${new Date(item.createdAt).toLocaleString("es-ES")} · coste estimado: $${(item.costUsdEstimate || 0).toFixed(3)}</div>
+      ${item.reviewNote ? `<div class="warn">${item.reviewNote}</div>` : ""}
+      ${item.githubPrUrl ? `<div class="meta">PR: <a class="pr-link" href="${item.githubPrUrl}" target="_blank">${item.githubPrUrl}</a></div>` : ""}
+      <textarea class="body">${item.bodyMarkdown}</textarea>
+      <div class="actions">
+        ${currentStatus === "borrador" ? `
+          <button class="primary" onclick="saveAndApprove('${item._id}')">Guardar cambios y aprobar</button>
+          <button class="secondary" onclick="reject('${item._id}')">Rechazar</button>
+        ` : ""}
+        ${currentStatus === "aprobado" && !item.githubPrUrl ? `
+          <button class="secondary" onclick="markPublished('${item._id}')">Marcar como publicado (ya lo subí a mano)</button>
+        ` : ""}
+      </div>
+    </div>
+  `).join("");
+}
+
+async function saveAndApprove(id) {
+  const card = document.querySelector(`[data-id="${id}"]`);
+  const bodyMarkdown = card.querySelector(".body").value;
+  await fetch(`/api/content/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bodyMarkdown }) });
+  const res = await fetch(`/api/content/${id}/approve`, { method: "POST" });
+  const data = await res.json();
+  if (data.warning) alert(data.warning);
+  load(currentStatus);
+}
+
+async function reject(id) {
+  const note = prompt("¿Por qué lo rechazas? (opcional, ayuda a mejorar los siguientes)") || "";
+  await fetch(`/api/content/${id}/reject`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note }) });
+  load(currentStatus);
+}
+
+async function markPublished(id) {
+  await fetch(`/api/content/${id}/mark-published`, { method: "POST" });
+  load(currentStatus);
+}
+
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => load(b.dataset.status)));
+load("borrador");
+</script>
+</body>
+</html>
