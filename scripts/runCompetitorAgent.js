@@ -1,3 +1,4 @@
+import "../polyfills.js";
 import "dotenv/config";
 import { connectDB } from "../db.js";
 import { runCompetitorAgent } from "../services/agents/competitorAgent.js";

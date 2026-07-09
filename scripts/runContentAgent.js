@@ -1,3 +1,4 @@
+import "../polyfills.js";
 import "dotenv/config";
 import { connectDB } from "../db.js";
 import { runContentAgent } from "../services/agents/seoGeoContentAgent.js";
