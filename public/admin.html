@@ -27,6 +27,7 @@
 <body>
   <h1>Marisai Growth — Panel de aprobación</h1>
   <p class="sub">Nada se publica sin que le des a "Aprobar" aquí.</p>
+  <p class="sub" id="cost-summary">Coste este mes: cargando…</p>
 
   <div class="tabs">
     <button data-status="borrador" class="active">Borradores</button>
@@ -39,6 +40,18 @@
 
 <script>
 let currentStatus = "borrador";
+
+async function loadCostSummary() {
+  try {
+    const res = await fetch("/api/content/summary/cost");
+    const data = await res.json();
+    document.getElementById("cost-summary").textContent =
+      `Coste este mes: $${data.totalUsd.toFixed(3)} (${data.count} piezas generadas)`;
+  } catch {
+    document.getElementById("cost-summary").textContent = "Coste este mes: no disponible";
+  }
+}
+loadCostSummary();
 
 async function load(status) {
   currentStatus = status;
@@ -60,7 +73,9 @@ async function load(status) {
       <div class="actions">
         ${currentStatus === "borrador" ? `
           <button class="primary" onclick="saveAndApprove('${item._id}')">Guardar cambios y aprobar</button>
+          <button class="secondary" onclick="regenerate('${item._id}')">Regenerar (gasta 1 llamada)</button>
           <button class="secondary" onclick="reject('${item._id}')">Rechazar</button>
+          <button class="secondary" onclick="discard('${item._id}')">Descartar sin dejar rastro</button>
         ` : ""}
         ${currentStatus === "aprobado" && !item.githubPrUrl ? `
           <button class="secondary" onclick="markPublished('${item._id}')">Marcar como publicado (ya lo subí a mano)</button>
@@ -77,6 +92,21 @@ async function saveAndApprove(id) {
   const res = await fetch(`/api/content/${id}/approve`, { method: "POST" });
   const data = await res.json();
   if (data.warning) alert(data.warning);
+  load(currentStatus);
+}
+
+async function regenerate(id) {
+  if (!confirm("Esto borra el borrador actual y genera uno nuevo para el mismo tema, gastando otra llamada a Claude. ¿Continuar?")) return;
+  const res = await fetch(`/api/content/${id}/regenerate`, { method: "POST" });
+  const data = await res.json();
+  if (data.error) alert(data.error);
+  load(currentStatus);
+  loadCostSummary();
+}
+
+async function discard(id) {
+  if (!confirm("Esto borra la pieza sin dejar rastro. ¿Continuar?")) return;
+  await fetch(`/api/content/${id}`, { method: "DELETE" });
   load(currentStatus);
 }
 

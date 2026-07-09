@@ -54,12 +54,16 @@ Escribe la pieza siguiendo todas las reglas del system prompt.`;
 }
 
 // Genera la siguiente pieza de contenido pendiente (la primera de la lista
-// de temas iniciales que todavía no exista en la base de datos).
-export async function runContentAgent() {
+// de temas iniciales que todavía no exista en la base de datos), o —si se
+// pasa forceTopic— regenera ese tema concreto (usado por "Regenerar" en el panel).
+export async function runContentAgent({ forceTopic } = {}) {
   resetCallCounter();
 
-  const existingTopics = new Set((await GrowthContent.find({}, "topic")).map((c) => c.topic));
-  const nextTopic = INITIAL_TOPICS.find((t) => !existingTopics.has(t.topic));
+  let nextTopic = forceTopic;
+  if (!nextTopic) {
+    const existingTopics = new Set((await GrowthContent.find({}, "topic")).map((c) => c.topic));
+    nextTopic = INITIAL_TOPICS.find((t) => !existingTopics.has(t.topic));
+  }
 
   if (!nextTopic) {
     console.log("[seoGeoContentAgent] No hay temas pendientes en la lista inicial. Añade más en utils/catalog.js");

@@ -1,8 +1,20 @@
 import { Router } from "express";
 import GrowthContent from "../models/GrowthContent.js";
 import { githubConfigured, openContentPullRequest } from "../services/github.js";
+import { runContentAgent } from "../services/agents/seoGeoContentAgent.js";
 
 const router = Router();
+
+// GET /api/content/summary/cost — coste acumulado del mes en curso
+router.get("/summary/cost", async (req, res) => {
+  const startOfMonth = new Date();
+  startOfMonth.setDate(1);
+  startOfMonth.setHours(0, 0, 0, 0);
+
+  const items = await GrowthContent.find({ createdAt: { $gte: startOfMonth } }, "costUsdEstimate");
+  const totalUsd = items.reduce((sum, i) => sum + (i.costUsdEstimate || 0), 0);
+  res.json({ totalUsd: Math.round(totalUsd * 1000) / 1000, count: items.length, since: startOfMonth });
+});
 
 // GET /api/content?status=borrador
 router.get("/", async (req, res) => {
@@ -69,6 +81,35 @@ router.post("/:id/mark-published", async (req, res) => {
   const item = await GrowthContent.findByIdAndUpdate(req.params.id, { status: "publicado" }, { new: true });
   if (!item) return res.status(404).json({ error: "No encontrado" });
   res.json(item);
+});
+
+// POST /api/content/:id/regenerate — borra este borrador y genera uno nuevo
+// para el MISMO tema (gasta otra llamada a Claude, así que solo tiene sentido
+// usarlo cuando el borrador actual no convence).
+router.post("/:id/regenerate", async (req, res) => {
+  const item = await GrowthContent.findById(req.params.id);
+  if (!item) return res.status(404).json({ error: "No encontrado" });
+  if (item.status !== "borrador") {
+    return res.status(400).json({ error: "Solo se pueden regenerar piezas en estado borrador" });
+  }
+
+  const topic = item.topic;
+  const type = item.type;
+  await GrowthContent.findByIdAndDelete(req.params.id);
+
+  try {
+    const newContent = await runContentAgent({ forceTopic: { topic, type } });
+    res.json({ item: newContent });
+  } catch (err) {
+    res.status(500).json({ error: `No se pudo regenerar: ${err.message}` });
+  }
+});
+
+// DELETE /api/content/:id — descarta una pieza sin dejar rastro (para limpiar pruebas)
+router.delete("/:id", async (req, res) => {
+  const item = await GrowthContent.findByIdAndDelete(req.params.id);
+  if (!item) return res.status(404).json({ error: "No encontrado" });
+  res.json({ deleted: true });
 });
 
 export default router;
